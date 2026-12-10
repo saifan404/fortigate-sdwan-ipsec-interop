@@ -1,0 +1,54 @@
+! Lab support nodes for P3. Cisco IOSv for ISP1/ISP2, Ubuntu for the rest.
+! ISP1 keeps its P1 config; only Gi0/2 is new.
+
+! ===== ISP1 (IOSv): add the branch-facing interface =====
+interface GigabitEthernet0/2
+ description To IMPAIR-01 then FGT-BR port2
+ ip address 198.51.100.129 255.255.255.192
+ no shutdown
+!
+
+! ===== ISP2 (IOSv) =====
+hostname ISP2
+no ip domain-lookup
+interface GigabitEthernet0/0
+ description To PA-FW1 ethernet1/6
+ ip address 203.0.113.1 255.255.255.192
+ no shutdown
+interface GigabitEthernet0/1
+ description To FGT-BR port3
+ ip address 203.0.113.65 255.255.255.192
+ no shutdown
+!
+
+! ===== P1 core switch (vIOS-L2): HQ-SRV-01 access port =====
+interface GigabitEthernet1/0
+ description HQ-SRV-01
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+ no shutdown
+!
+
+# ===== IMPAIR-01 (Ubuntu 22.04/24.04): transparent bridge =====
+# /etc/netplan/01-bridge.yaml ; apply with: sudo netplan apply
+network:
+  version: 2
+  ethernets:
+    ens3: {dhcp4: false}          # to FGT-BR port2
+    ens4: {dhcp4: false}          # to ISP1 Gi0/2
+    ens5: {addresses: [192.168.100.42/24]}   # lab management (optional)
+  bridges:
+    br0:
+      interfaces: [ens3, ens4]
+      dhcp4: false
+      parameters: {stp: false, forward-delay: 0}
+
+# ===== Branch client (Ubuntu) =====
+#   sudo ip addr add 10.20.10.10/24 dev eth0
+#   sudo ip route add default via 10.20.10.1
+
+# ===== HQ-SRV-01 (Ubuntu) =====
+#   sudo ip addr add 10.10.20.20/24 dev eth0
+#   sudo ip route add default via 10.10.20.1
+#   sudo apt install -y openssh-server

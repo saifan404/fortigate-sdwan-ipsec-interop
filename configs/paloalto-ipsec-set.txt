@@ -1,0 +1,97 @@
+# PA-FW1 (HQ): IPsec to FGT-BR over two ISPs. PAN-OS 11.1 set commands.
+# Applies on top of P1's PA-FW1 config (paloalto-enterprise-edge-ha):
+# virtual router "default", zones untrust and trust-servers, cleanup rule
+# any-to-any-deny-all. Paste in configure mode, then commit.
+# Sanitised: replace <PSK-TUNNEL1> and <PSK-TUNNEL2> on the device only.
+
+# --- Second ISP interface ---------------------------------------------------
+set network interface ethernet ethernet1/6 layer3 ip 203.0.113.2/26
+set network interface ethernet ethernet1/6 comment "ISP2"
+set zone untrust network layer3 [ ethernet1/1 ethernet1/6 ]
+set network virtual-router default interface ethernet1/6
+
+# --- VPN zone and tunnel interfaces -----------------------------------------
+set network interface tunnel units tunnel.11 ip 10.255.10.2/30
+set network interface tunnel units tunnel.11 comment "To FGT-BR via ISP1"
+set network interface tunnel units tunnel.11 interface-management-profile MP-Ping-Only
+set network interface tunnel units tunnel.12 ip 10.255.11.2/30
+set network interface tunnel units tunnel.12 comment "To FGT-BR via ISP2"
+set network interface tunnel units tunnel.12 interface-management-profile MP-Ping-Only
+set zone vpn network layer3 [ tunnel.11 tunnel.12 ]
+set network virtual-router default interface [ tunnel.11 tunnel.12 ]
+
+# --- Crypto profiles (must match docs/topology.md) ---------------------------
+set network ike crypto-profiles ike-crypto-profiles IKE-FGT-AES256-DH20 encryption aes-256-cbc
+set network ike crypto-profiles ike-crypto-profiles IKE-FGT-AES256-DH20 hash sha256
+set network ike crypto-profiles ike-crypto-profiles IKE-FGT-AES256-DH20 dh-group group20
+set network ike crypto-profiles ike-crypto-profiles IKE-FGT-AES256-DH20 lifetime hours 8
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-FGT-GCM256-PFS20 esp encryption aes-256-gcm
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-FGT-GCM256-PFS20 esp authentication none
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-FGT-GCM256-PFS20 dh-group group20
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-FGT-GCM256-PFS20 lifetime hours 1
+
+# --- IKE gateways: IKEv2 only, default IDs (interface IP) --------------------
+set network ike gateway GW-FGT-BR-ISP1 protocol version ikev2
+set network ike gateway GW-FGT-BR-ISP1 protocol ikev2 ike-crypto-profile IKE-FGT-AES256-DH20
+set network ike gateway GW-FGT-BR-ISP1 protocol ikev2 dpd enable yes
+set network ike gateway GW-FGT-BR-ISP1 protocol ikev2 dpd interval 5
+set network ike gateway GW-FGT-BR-ISP1 local-address interface ethernet1/1
+set network ike gateway GW-FGT-BR-ISP1 local-address ip 198.51.100.2/26
+set network ike gateway GW-FGT-BR-ISP1 peer-address ip 198.51.100.130
+set network ike gateway GW-FGT-BR-ISP1 authentication pre-shared-key key <PSK-TUNNEL1>
+set network ike gateway GW-FGT-BR-ISP2 protocol version ikev2
+set network ike gateway GW-FGT-BR-ISP2 protocol ikev2 ike-crypto-profile IKE-FGT-AES256-DH20
+set network ike gateway GW-FGT-BR-ISP2 protocol ikev2 dpd enable yes
+set network ike gateway GW-FGT-BR-ISP2 protocol ikev2 dpd interval 5
+set network ike gateway GW-FGT-BR-ISP2 local-address interface ethernet1/6
+set network ike gateway GW-FGT-BR-ISP2 local-address ip 203.0.113.2/26
+set network ike gateway GW-FGT-BR-ISP2 peer-address ip 203.0.113.66
+set network ike gateway GW-FGT-BR-ISP2 authentication pre-shared-key key <PSK-TUNNEL2>
+
+# --- Tunnel monitor: take a tunnel interface down after 3 missed pings 2 s apart
+set network profiles monitor-profile TM-FAILOVER action fail-over interval 2 threshold 3
+
+# --- IPsec tunnels: route-based, no proxy IDs (0.0.0.0/0 both ways) ----------
+set network tunnel ipsec IPSEC-FGT-BR-ISP1 tunnel-interface tunnel.11
+set network tunnel ipsec IPSEC-FGT-BR-ISP1 auto-key ike-gateway GW-FGT-BR-ISP1
+set network tunnel ipsec IPSEC-FGT-BR-ISP1 auto-key ipsec-crypto-profile IPSEC-FGT-GCM256-PFS20
+set network tunnel ipsec IPSEC-FGT-BR-ISP1 tunnel-monitor enable yes destination-ip 10.255.10.1 tunnel-monitor-profile TM-FAILOVER
+set network tunnel ipsec IPSEC-FGT-BR-ISP2 tunnel-interface tunnel.12
+set network tunnel ipsec IPSEC-FGT-BR-ISP2 auto-key ike-gateway GW-FGT-BR-ISP2
+set network tunnel ipsec IPSEC-FGT-BR-ISP2 auto-key ipsec-crypto-profile IPSEC-FGT-GCM256-PFS20
+set network tunnel ipsec IPSEC-FGT-BR-ISP2 tunnel-monitor enable yes destination-ip 10.255.11.1 tunnel-monitor-profile TM-FAILOVER
+
+# --- Routing ------------------------------------------------------------------
+# Reach FGT-BR's ISP2 address out of ISP2 (ISP1 is already the default route).
+set network virtual-router default routing-table ip static-route FGT-BR-WAN2 destination 203.0.113.64/26
+set network virtual-router default routing-table ip static-route FGT-BR-WAN2 interface ethernet1/6
+set network virtual-router default routing-table ip static-route FGT-BR-WAN2 nexthop ip-address 203.0.113.1
+# Branch LAN over both tunnels at equal cost. ECMP symmetric return sends the
+# reply out of the tunnel the request came in on, so FortiGate SD-WAN steering
+# decides the path both ways. A tunnel taken down by its monitor drops its route.
+# Note: enabling ECMP restarts the virtual router, so do this in a change window.
+set network virtual-router default ecmp enable yes
+set network virtual-router default ecmp max-path 2
+set network virtual-router default ecmp symmetric-return yes
+set network virtual-router default ecmp algorithm ip-modulo
+set network virtual-router default routing-table ip static-route BRANCH-LAN-T1 destination 10.20.10.0/24
+set network virtual-router default routing-table ip static-route BRANCH-LAN-T1 interface tunnel.11
+set network virtual-router default routing-table ip static-route BRANCH-LAN-T1 metric 10
+set network virtual-router default routing-table ip static-route BRANCH-LAN-T2 destination 10.20.10.0/24
+set network virtual-router default routing-table ip static-route BRANCH-LAN-T2 interface tunnel.12
+set network virtual-router default routing-table ip static-route BRANCH-LAN-T2 metric 10
+
+# --- Objects --------------------------------------------------------------------
+set address NET-BRANCH-LAN ip-netmask 10.20.10.0/24
+set address NET-HQ-SERVERS ip-netmask 10.10.20.0/24
+set address HQ-SRV-01 ip-netmask 10.10.20.20/32
+set address FGT-BR-T1 ip-netmask 10.255.10.1/32
+set address FGT-BR-T2 ip-netmask 10.255.11.1/32
+set address-group FGT-BR-TUNNEL-IPS static [ FGT-BR-T1 FGT-BR-T2 ]
+set tag vpn color color5 comments "Site-to-site VPN"
+
+# --- Security rules (placed above the cleanup rule) -----------------------------
+set rulebase security rules vpn-branch-to-hq-servers from vpn to trust-servers source NET-BRANCH-LAN destination NET-HQ-SERVERS source-user any application [ ssh ping ssl web-browsing ] service application-default action allow log-end yes tag vpn description "Branch users to HQ servers only"
+set rulebase security rules vpn-fgt-sla-probe from vpn to trust-servers source FGT-BR-TUNNEL-IPS destination HQ-SRV-01 source-user any application ping service application-default action allow log-end no tag vpn description "FortiGate SD-WAN health check probes"
+move rulebase security rules vpn-branch-to-hq-servers before any-to-any-deny-all
+move rulebase security rules vpn-fgt-sla-probe before any-to-any-deny-all

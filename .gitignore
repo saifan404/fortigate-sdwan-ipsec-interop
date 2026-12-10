@@ -1,0 +1,23 @@
+# Live firewall exports and converter output: may hold real config, never commit
+cp-exports/
+out/
+raw/
+*-raw.json
+id.txt
+# Parity results are pasted into the thread, not committed raw
+parity-*.csv
+# Secrets
+.env
+*.key
+*.pem
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.whl
