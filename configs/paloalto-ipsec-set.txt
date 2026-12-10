@@ -3,6 +3,8 @@
 # virtual router "default", zones untrust and trust-servers, cleanup rule
 # any-to-any-deny-all. Paste in configure mode, then commit.
 # Sanitised: replace <PSK-TUNNEL1> and <PSK-TUNNEL2> on the device only.
+# DES is used only because the FortiGate evaluation licence allows nothing
+# stronger. LAB ONLY: never use these crypto profiles on a real tunnel.
 
 # --- Second ISP interface ---------------------------------------------------
 set network interface ethernet ethernet1/6 layer3 ip 203.0.113.2/26
@@ -21,18 +23,18 @@ set zone vpn network layer3 [ tunnel.11 tunnel.12 ]
 set network virtual-router default interface [ tunnel.11 tunnel.12 ]
 
 # --- Crypto profiles (must match docs/topology.md) ---------------------------
-set network ike crypto-profiles ike-crypto-profiles IKE-FGT-AES256-DH20 encryption aes-256-cbc
-set network ike crypto-profiles ike-crypto-profiles IKE-FGT-AES256-DH20 hash sha256
-set network ike crypto-profiles ike-crypto-profiles IKE-FGT-AES256-DH20 dh-group group20
-set network ike crypto-profiles ike-crypto-profiles IKE-FGT-AES256-DH20 lifetime hours 8
-set network ike crypto-profiles ipsec-crypto-profiles IPSEC-FGT-GCM256-PFS20 esp encryption aes-256-gcm
-set network ike crypto-profiles ipsec-crypto-profiles IPSEC-FGT-GCM256-PFS20 esp authentication none
-set network ike crypto-profiles ipsec-crypto-profiles IPSEC-FGT-GCM256-PFS20 dh-group group20
-set network ike crypto-profiles ipsec-crypto-profiles IPSEC-FGT-GCM256-PFS20 lifetime hours 1
+set network ike crypto-profiles ike-crypto-profiles IKE-LAB-DES-DH14 encryption des
+set network ike crypto-profiles ike-crypto-profiles IKE-LAB-DES-DH14 hash sha256
+set network ike crypto-profiles ike-crypto-profiles IKE-LAB-DES-DH14 dh-group group14
+set network ike crypto-profiles ike-crypto-profiles IKE-LAB-DES-DH14 lifetime hours 8
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-LAB-DES-PFS14 esp encryption des
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-LAB-DES-PFS14 esp authentication sha256
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-LAB-DES-PFS14 dh-group group14
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-LAB-DES-PFS14 lifetime hours 1
 
 # --- IKE gateways: IKEv2 only, default IDs (interface IP) --------------------
 set network ike gateway GW-FGT-BR-ISP1 protocol version ikev2
-set network ike gateway GW-FGT-BR-ISP1 protocol ikev2 ike-crypto-profile IKE-FGT-AES256-DH20
+set network ike gateway GW-FGT-BR-ISP1 protocol ikev2 ike-crypto-profile IKE-LAB-DES-DH14
 set network ike gateway GW-FGT-BR-ISP1 protocol ikev2 dpd enable yes
 set network ike gateway GW-FGT-BR-ISP1 protocol ikev2 dpd interval 5
 set network ike gateway GW-FGT-BR-ISP1 local-address interface ethernet1/1
@@ -40,7 +42,7 @@ set network ike gateway GW-FGT-BR-ISP1 local-address ip 198.51.100.2/26
 set network ike gateway GW-FGT-BR-ISP1 peer-address ip 198.51.100.130
 set network ike gateway GW-FGT-BR-ISP1 authentication pre-shared-key key <PSK-TUNNEL1>
 set network ike gateway GW-FGT-BR-ISP2 protocol version ikev2
-set network ike gateway GW-FGT-BR-ISP2 protocol ikev2 ike-crypto-profile IKE-FGT-AES256-DH20
+set network ike gateway GW-FGT-BR-ISP2 protocol ikev2 ike-crypto-profile IKE-LAB-DES-DH14
 set network ike gateway GW-FGT-BR-ISP2 protocol ikev2 dpd enable yes
 set network ike gateway GW-FGT-BR-ISP2 protocol ikev2 dpd interval 5
 set network ike gateway GW-FGT-BR-ISP2 local-address interface ethernet1/6
@@ -54,11 +56,11 @@ set network profiles monitor-profile TM-FAILOVER action fail-over interval 2 thr
 # --- IPsec tunnels: route-based, no proxy IDs (0.0.0.0/0 both ways) ----------
 set network tunnel ipsec IPSEC-FGT-BR-ISP1 tunnel-interface tunnel.11
 set network tunnel ipsec IPSEC-FGT-BR-ISP1 auto-key ike-gateway GW-FGT-BR-ISP1
-set network tunnel ipsec IPSEC-FGT-BR-ISP1 auto-key ipsec-crypto-profile IPSEC-FGT-GCM256-PFS20
+set network tunnel ipsec IPSEC-FGT-BR-ISP1 auto-key ipsec-crypto-profile IPSEC-LAB-DES-PFS14
 set network tunnel ipsec IPSEC-FGT-BR-ISP1 tunnel-monitor enable yes destination-ip 10.255.10.1 tunnel-monitor-profile TM-FAILOVER
 set network tunnel ipsec IPSEC-FGT-BR-ISP2 tunnel-interface tunnel.12
 set network tunnel ipsec IPSEC-FGT-BR-ISP2 auto-key ike-gateway GW-FGT-BR-ISP2
-set network tunnel ipsec IPSEC-FGT-BR-ISP2 auto-key ipsec-crypto-profile IPSEC-FGT-GCM256-PFS20
+set network tunnel ipsec IPSEC-FGT-BR-ISP2 auto-key ipsec-crypto-profile IPSEC-LAB-DES-PFS14
 set network tunnel ipsec IPSEC-FGT-BR-ISP2 tunnel-monitor enable yes destination-ip 10.255.11.1 tunnel-monitor-profile TM-FAILOVER
 
 # --- Routing ------------------------------------------------------------------

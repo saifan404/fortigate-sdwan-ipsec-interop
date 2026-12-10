@@ -6,7 +6,7 @@
 **Built:** two route-based IKEv2 tunnels from a FortiGate branch to a Palo Alto HQ firewall, one per ISP, with SD-WAN health checks that steer critical traffic to the healthier tunnel and PAN-OS tunnel monitoring with ECMP symmetric return at HQ. A Linux netem box injects delay, loss and outage on demand.
 **Result:** <measured value>-second failover on a full ISP1 outage; critical SSH and ICMP moved off a 200 ms-delayed link in <measured value> s. *(Lab in progress: results are filled in only from measured output.)*
 
-**Skills and tools:** FortiGate (FortiOS 7.4) · SD-WAN · Performance SLA · Palo Alto NGFW (PAN-OS 11.1) · IPsec IKEv2 · Route-based VPN · ECMP · Multi-vendor interop · Linux tc netem · Cisco IOSv · PNETLab · GitHub Actions · ShellCheck · gitleaks
+**Skills and tools:** FortiGate (FortiOS 6.4) · SD-WAN · Performance SLA · Palo Alto NGFW (PAN-OS 11.1) · IPsec IKEv2 · Route-based VPN · ECMP · Multi-vendor interop · Linux tc netem · Cisco IOSv · PNETLab · GitHub Actions · ShellCheck · gitleaks
 
 ## Architecture
 
@@ -34,11 +34,11 @@ Full interface table, tunnel parameter sheet and RAM budget: [docs/topology.md](
 
 ## What I built
 
-1. **Route-based IPsec, FortiOS to PAN-OS:** IKEv2, AES-256/SHA-256/DH 20 for IKE, AES-256-GCM with PFS for ESP, 0.0.0.0/0 selectors so no proxy-ID matching ([fortigate.conf](configs/fortigate.conf), [paloalto-ipsec-set.txt](configs/paloalto-ipsec-set.txt)). Both sides are checked against one [parameter sheet](docs/topology.md#tunnel-parameter-sheet).
-2. **SD-WAN on FGT-BR:** an `underlay` zone (two ISPs) and an `overlay` zone (two tunnels). The `hq-server` performance SLA pings HQ-SRV-01 through both tunnels every 500 ms (latency 150 ms, jitter 30 ms, loss 2%).
+1. **Route-based IPsec, FortiOS to PAN-OS:** IKEv2 with SHA-256, DH group 14 and PFS (DES because of the evaluation licence, see below), 0.0.0.0/0 selectors so no proxy-ID matching ([fortigate.conf](configs/fortigate.conf), [paloalto-ipsec-set.txt](configs/paloalto-ipsec-set.txt)). Both sides are checked against one [parameter sheet](docs/topology.md#tunnel-parameter-sheet).
+2. **SD-WAN on FGT-BR:** the two tunnels form the `overlay` zone; each tunnel is pinned to its own ISP with a /32 route. The `hq-server` performance SLA pings HQ-SRV-01 through both tunnels every 500 ms (latency 150 ms, jitter 30 ms, loss 2%).
 3. **Steering:** SSH to HQ (the critical application) and test ICMP use tunnel 1 while it meets the SLA, else tunnel 2. Everything else is load-balanced by source IP.
 4. **HQ side:** both tunnel routes in ECMP with symmetric return, so replies follow the tunnel FortiGate chose; tunnel monitoring takes a dead tunnel's route away.
-5. **Least privilege:** one FortiGate policy and one PA rule allow branch users to HQ servers only (SSH, ping, HTTPS); nothing starts from HQ to the branch. A blackhole route stops HQ traffic leaking unencrypted if both tunnels fail.
+5. **Least privilege:** one FortiGate policy and one PA rule allow branch users to HQ servers only (SSH, ping, HTTPS); nothing starts from HQ to the branch. The branch has no default route, so if both tunnels fail HQ traffic is dropped, never sent unencrypted.
 6. **Impairment:** [scripts/impair.sh](scripts/impair.sh) adds 200 ms delay, 5% loss or a full outage on the ISP1 path with `tc netem`, keeping the link up so only health checks can notice.
 
 Why each choice was made: [docs/design-decisions.md](docs/design-decisions.md).
@@ -73,7 +73,7 @@ Continuous ping from the branch client to HQ-SRV-01 (one per second), impairment
 ## Security notes and production changes
 
 - Pre-shared keys are placeholders here. In production use certificate authentication, or at least long random keys stored in a vault.
-- The FortiGate-VM permanent trial licence allows only three interfaces, policies and routes and low-strength encryption, so it cannot run this design. If a trial is used, the lab must fall back to one tunnel with a weak cipher, recorded as lab-only.
+- **Lab-only cipher:** the FortiGate evaluation licence allows low-strength encryption only, so both tunnels use DES. DES is broken; production uses the same design with AES-256 ([details](docs/topology.md#lab-only-limitation-evaluation-licence)).
 - Production would add BGP over the tunnels for more sites, a second HQ firewall (P1's HA pair), and logs from both firewalls to a SIEM (P6).
 
 ## Reproduce

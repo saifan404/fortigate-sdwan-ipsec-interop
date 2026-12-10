@@ -35,9 +35,9 @@ Also: Monitor > Logs > System, filter `( subtype eq vpn )`. `debug ike global on
 
 | Symptom | Likely cause | Where to look | Fix |
 |---|---|---|---|
-| Phase 1 never comes up; PA log `IKEv2 SA_INIT ... no suitable proposal` or FGT `no proposal chosen` | Encryption, hash/PRF or DH group differ | FGT `diagnose debug application ike -1`; PA `ikemgr.log` | Match the parameter sheet: AES-256-CBC, SHA-256, group 20 |
+| Phase 1 never comes up; PA log `IKEv2 SA_INIT ... no suitable proposal` or FGT `no proposal chosen` | Encryption, hash/PRF or DH group differ | FGT `diagnose debug application ike -1`; PA `ikemgr.log` | Match the parameter sheet: DES, SHA-256, group 14 (lab); on an evaluation FortiGate, AES proposals are not available at all |
 | Phase 1 up, phase 2 fails with `TS_UNACCEPTABLE` | Traffic selectors (proxy IDs) differ: FGT phase 2 has subnets set, PA has none or different ones | FGT `diagnose vpn tunnel list` (`src`/`dst` lines); PA tunnel > Proxy IDs | Route-based: 0.0.0.0/0 both ways on FGT and no proxy IDs on PA, or the exact same pair on both |
-| Phase 2 fails with `NO_PROPOSAL_CHOSEN` after phase 1 is up | PFS on one side only, or PFS group differs | Both debug logs, CHILD_SA exchange | PFS on, group 20, on both |
+| Phase 2 fails with `NO_PROPOSAL_CHOSEN` after phase 1 is up | PFS on one side only, or PFS group differs | Both debug logs, CHILD_SA exchange | PFS on, group 14, on both |
 | Phase 2 fails on GCM | PA IPsec profile has an authentication hash with AES-GCM, or FGT proposal is `aes256gcm` while PA is CBC | PA IPsec crypto profile | With AES-GCM, PAN-OS authentication must be `none` |
 | `AUTHENTICATION_FAILED` | Pre-shared key differs, or IKE ID mismatch | FGT debug `peer ID`; PA `ikemgr.log` | Re-enter both keys; keep default IP-address IDs on both sides |
 | PA logs `peer ID mismatch` | FGT `localid` set, or PA peer identification set | PA IKE gateway > Advanced; FGT `show vpn ipsec phase1-interface` | Clear both, or set the same type and value on both |

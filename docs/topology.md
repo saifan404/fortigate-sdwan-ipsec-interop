@@ -64,11 +64,11 @@ Both sides must match exactly. Values in **bold** are the ones most often mismat
 | **IKE version** | IKEv2 | IKEv2 |
 | Authentication | Pre-shared key `<PSK-TUNNEL1>` (placeholder, never committed) | Pre-shared key `<PSK-TUNNEL2>` |
 | **Local / remote IKE ID** | Default on both: the interface IP address | Same |
-| **Phase 1 proposal** | AES-256-CBC, SHA-256 (PRF and integrity) | Same |
-| **Phase 1 DH group** | 20 (ECP-384) | 20 |
+| **Phase 1 proposal** | DES, SHA-256 (PRF and integrity), lab-only, see below | Same |
+| **Phase 1 DH group** | 14 (MODP-2048) | 14 |
 | Phase 1 lifetime | 28800 s (8 h) | 28800 s |
-| **Phase 2 proposal** | AES-256-GCM (no separate integrity) | Same |
-| **PFS** | On, DH group 20 | On, DH group 20 |
+| **Phase 2 proposal** | DES with SHA-256 integrity, lab-only | Same |
+| **PFS** | On, DH group 14 | On, DH group 14 |
 | Phase 2 lifetime | 3600 s (1 h) | 3600 s |
 | **Traffic selectors / proxy IDs** | 0.0.0.0/0 to 0.0.0.0/0 (route-based, PAN-OS has no proxy IDs) | Same |
 | NAT-T | Not needed (no NAT in the path); FortiOS `nattraversal enable` left on, harmless | Same |
@@ -76,9 +76,11 @@ Both sides must match exactly. Values in **bold** are the ones most often mismat
 | Tunnel interface IPs | FGT 10.255.10.1, PA 10.255.10.2 (/30) | FGT 10.255.11.1, PA 10.255.11.2 (/30) |
 | PAN-OS tunnel monitor | Ping 10.255.10.1, profile `TM-FAILOVER` (2 s, threshold 3, action fail-over) | Ping 10.255.11.1 |
 
-### Lab-only limitation: FortiGate evaluation licence
+### Lab-only limitation: evaluation licence
 
-The FortiGate-VM permanent trial licence allows at most three interfaces, three firewall policies and three routes, and only low-strength encryption. This design needs five interfaces (three ports and two tunnels), so it **cannot run on the permanent trial**. If only the trial is available, build a single tunnel over ISP1 with a DES-based proposal on both sides and record that cipher as a lab-only limitation in the README; it must never be used outside a lab.
+The FortiGate runs FortiOS 6.4 on an evaluation licence, which allows **low-strength encryption only**. Both tunnels therefore use **DES** with SHA-256 and DH group 14. DES is broken and must never protect real traffic; it is used here only because the licence allows nothing stronger, and the same configs with AES-256 (for example `aes256-sha256` and `aes256gcm` on FortiOS, `aes-256-cbc` and `aes-256-gcm` on PAN-OS) are the production version.
+
+Fortinet's later FortiOS 7.2+ permanent trial also caps a VM at three interfaces, three firewall policies and three routes. This design uses one policy and three routes, but six interfaces counting the two tunnels. If the image enforces an interface cap, fall back to a single tunnel over ISP1 and record that in the README.
 
 ## RAM budget (PNETLab host, 32 GB)
 

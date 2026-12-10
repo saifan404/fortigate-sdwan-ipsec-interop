@@ -40,7 +40,7 @@ show vpn flow
 show running tunnel flow all
 ```
 
-Both gateways show an IKEv2 SA, both tunnels an active IPsec SA with `aes-256-gcm`, and tunnel monitor `up`. Screenshot: `03-pa-ike-ipsec-sa.png`.
+Both gateways show an IKEv2 SA, both tunnels an active IPsec SA with `des` / `sha256`, and tunnel monitor `up`. Screenshot: `03-pa-ike-ipsec-sa.png`.
 
 Check the negotiated values on each side against the parameter sheet in [topology.md](topology.md) and paste both outputs into the thread.
 
